@@ -16,8 +16,14 @@ try {
   });
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from 'node:assert/strict';
+    import { postMetadata, postJsonLd, blogSitemap, robotsConfig } from 'blog-seo-kit/next';
     import { validatePosts } from 'blog-seo-kit';
     import { postSchema, validatePost } from 'blog-seo-kit/schema';
+    await assert.rejects(() => import('next'), { code: 'ERR_MODULE_NOT_FOUND' });
+    assert.equal(typeof postMetadata, 'function');
+    assert.equal(typeof postJsonLd, 'function');
+    assert.equal(typeof blogSitemap, 'function');
+    assert.equal(typeof robotsConfig, 'function');
     assert.equal(typeof validatePosts, 'function');
     assert.equal(typeof postSchema.parse, 'function');
     assert.equal(typeof validatePost, 'function');

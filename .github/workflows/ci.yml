@@ -20,3 +20,18 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run test:package
+  next:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        next: [15.5.28, 16.4.6]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:next
+        env:
+          NEXT_TEST_VERSION: ${{ matrix.next }}

@@ -1,12 +1,17 @@
 {
   "name": "blog-seo-kit",
   "version": "0.1.0",
-  "description": "Shared blog frontmatter schema, Pages CMS SEO fields, and build-time SEO checks",
+  "description": "Shared blog schema, Pages CMS fields, Next.js SEO helpers and build-time checks",
   "type": "module",
   "engines": { "node": ">=22" },
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": { "schema": ["dist/schema.d.ts"], "next": ["dist/next.d.ts"] }
+  },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./schema": { "types": "./dist/schema.d.ts", "import": "./dist/schema.js" },
+    "./next": { "types": "./dist/next.d.ts", "import": "./dist/next.js" },
     "./pages-cms/post-fields.yml": "./pages-cms/post-fields.yml"
   },
   "bin": { "blog-seo-kit": "./dist/cli.js" },
@@ -17,9 +22,12 @@
     "test": "vitest run",
     "check": "npm run build && npm run typecheck && npm test",
     "test:package": "npm run build && node scripts/test-package.mjs",
+    "test:next": "npm run build && node scripts/test-next.mjs",
     "prepare": "npm run build"
   },
   "repository": { "type": "git", "url": "git+https://github.com/EricGrill/blog-seo-kit.git" },
-  "dependencies": { "yaml": "^2.9.1", "zod": "^4.6.7" },
-  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^7.0.2", "vitest": "^5.1.2" }
+  "dependencies": { "schema-dts": "^2.1.0", "yaml": "^2.9.1", "zod": "^4.6.7" },
+  "devDependencies": { "@types/node": "^22.0.0", "@types/react": "^19.3.3", "next": "^16.4.6", "typescript": "^7.0.2", "vitest": "^5.1.2" },
+  "peerDependencies": { "next": "^15.0.0 || ^16.0.0" },
+  "peerDependenciesMeta": { "next": { "optional": true } }
 }
