@@ -1,7 +1,7 @@
 {
   "name": "blog-seo-kit",
   "version": "0.1.0",
-  "description": "Shared blog frontmatter schema, Next.js SEO helpers and build-time checks",
+  "description": "Shared blog schema, Pages CMS fields, Next.js SEO helpers and build-time checks",
   "type": "module",
   "engines": { "node": ">=22" },
   "types": "./dist/index.d.ts",
@@ -11,10 +11,11 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./schema": { "types": "./dist/schema.d.ts", "import": "./dist/schema.js" },
-    "./next": { "types": "./dist/next.d.ts", "import": "./dist/next.js" }
+    "./next": { "types": "./dist/next.d.ts", "import": "./dist/next.js" },
+    "./pages-cms/post-fields.yml": "./pages-cms/post-fields.yml"
   },
   "bin": { "blog-seo-kit": "./dist/cli.js" },
-  "files": ["dist", "README.md"],
+  "files": ["dist", "pages-cms", "README.md"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",

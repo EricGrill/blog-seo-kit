@@ -1,7 +1,7 @@
 # blog-seo-kit
 
 One Zod schema for fleet blog frontmatter, with a build-time checker for Markdown,
-MDX, and JSON articles. Node **22+**, TypeScript, ESM. Missing fields, wrong types,
+MDX, and JSON articles, and a shared Pages CMS field block with a config checker. Node **22+**, TypeScript, ESM. Missing fields, wrong types,
 invalid dates/URLs, and hard SEO length limits fail validation. Recommended SEO
 lengths produce warnings without failing the build. Drafts follow the same rules.
 
@@ -177,6 +177,83 @@ Collections collections with `include: "*.md"`, rooted at `src/content/blog` and
 `src/content/blog/sr`. One CLI check of `src/content/blog` validates both languages
 recursively without treating matching filenames as duplicate slugs.
 
+## Pages CMS fields
+
+`pages-cms/post-fields.yml` is the shared Pages CMS field block for this schema:
+the ten fields above, in schema order, with the same labels, help text (including
+the SEO length ranges), and widgets on every site. `date` and `updated` use the
+`date` widget stored as `yyyy-MM-dd`, `image` uses the `image` widget, `tags` is a
+list of 1–5 strings, and `draft` is a `boolean`. `title` and `description` stop at
+the hard limits (70 and 170 characters). Pages CMS field reference:
+<https://pagescms.org/docs/configuration/>.
+
+### Paste the block into a site
+
+1. Open the site's `.pages.yml` and find the posts entry under `content:`: a
+   `type: collection` (one file per post), or a `type: file` with `list: true`
+   (one array file, like DogWhiz's `articles.json`).
+2. Copy the entries from `node_modules/blog-seo-kit/pages-cms/post-fields.yml`
+   (everything from `- name: title` on) and paste them as the **first** items of
+   that entry's `fields:` list. Indent them to match the other fields.
+3. Delete the site's old fields for the same data (for example `excerpt` used as
+   the description, `publishedAt`, `heroImage`). Migrate the content in the same
+   change; see the field audit below.
+4. If the site has more than one media library, add `options: { media: <name> }`
+   to `image`. That is the only change the check allows inside the block. Without
+   it, Pages CMS uses the first library.
+5. Run the check, and add it to CI next to `check:posts`:
+
+```sh
+npx --no-install blog-seo-kit check-pages .pages.yml
+```
+
+Keep these SEO fields first. PostForge writes skeleton frontmatter in `.pages.yml`
+field order, so the same order gives the same skeleton on every site.
+
+**Site-specific fields stay below the block**, in the site's own order: `slug`
+(where the site still stores it), `excerpt`, `category`, `order`, `archiveDate`,
+`imageCaption`, DogWhiz's article sections, sources and related lists, and the
+`body` field. These are not part of the shared contract. `postSchema` passes them
+through and sites validate them in their own scripts. A site may keep a legacy
+field under its old name as an extra (Aircraft Spa's `excerpt`, for instance), as
+long as the shared field is also present.
+
+`updated` defaults to empty because Pages CMS otherwise fills a new date field with
+today's date. `draft` has no default, so PostForge skeletons start as drafts;
+`postSchema` treats a missing `draft` as `false`.
+
+### Check a site's config
+
+Trimmed output for DogWhiz's current shape:
+
+```text
+$ blog-seo-kit check-pages .pages.yml
+.pages.yml: error: articles.date: Renamed: "firstPublishedAt" must be named "date"
+.pages.yml: error: articles.author: Missing
+.pages.yml: error: articles.imageAlt: Differs from the block: type is "text"; the block has "string"
+.pages.yml: warning: articles.imageAlt: Wording differs from the block: label is "Image alt"; the block has "Cover image alt text"
+.pages.yml: error: articles.fields: SEO fields must be the first fields, in this order: title, description, ...
+Checked SEO fields in articles: 11 errors, 4 warnings.
+```
+
+By default the check reads every collection and `list: true` file (groups
+included) whose name or label contains post, blog, journal, article or news, so
+SplitDinner's `posts-en` and `posts-sr` are both checked. With none, it checks the
+first one. Pass `--collection <name>` (repeatable) to choose. It reports:
+
+- **Missing**: an SEO field is not in the collection.
+- **Renamed**: the field is absent but a known old name (`excerpt`, `publishedAt`,
+  `firstPublishedAt`, `heroImage`, `featuredImageAlt`, `canonicalUrl`, `topics`,
+  ...) or a case/dash/underscore variant (`image_alt`) is present.
+- **Differs**: the widget, `required`, `list`, `pattern`, `default` or options
+  differ from the block.
+- **Order**: the SEO fields are not the first fields, in block order.
+- **Wording** (warning): the label or help text differs.
+
+Exit codes match `check`: **0** no errors (warnings allowed), **1** errors or an
+unreadable file, **2** incorrect usage. From code, use `checkPagesConfig(path,
+{ collections })` or `checkPagesConfigText(yaml)`; `postFields()` returns the block.
+
 ## Fleet field audit (2026-12-02)
 
 Read all 11 sites from
@@ -272,8 +349,9 @@ npm run test:package
 ```
 
 Vitest covers each schema rule and length boundary, passthrough/default behavior,
-site refinements, recursive multilingual posts, JSON lists, parser failures, and
-CLI output/exit codes. CI runs the build, typecheck, tests, and a packed-package
+site refinements, recursive multilingual posts, JSON lists, parser failures, the
+Pages CMS block's agreement with the schema, `check-pages` against fixture configs
+for a `collection` site and DogWhiz's list `file` shape, and CLI output/exit codes. CI runs the build, typecheck, tests, and a packed-package
 installation/import/CLI smoke test on Node 22 and 24. `npm run build` emits
 JavaScript and declarations into `dist`.
 

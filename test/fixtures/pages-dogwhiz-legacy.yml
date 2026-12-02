@@ -1,0 +1,31 @@
+# Fixture: DogWhiz's list `file` shape before migration (names from the fleet audit).
+content:
+  - name: articles
+    label: Articles
+    type: file
+    path: src/content/blog/articles.json
+    format: json
+    list: true
+    fields:
+      - name: slug
+        label: Slug
+        type: string
+        required: true
+      - name: title
+        label: Title
+        type: string
+        required: true
+      - name: description
+        label: Description
+        type: text
+        required: true
+      - name: imageAlt
+        label: Image alt
+        type: text
+        required: true
+      - name: firstPublishedAt
+        label: First published
+        type: string
+      - name: heroImage
+        label: Hero image
+        type: image
