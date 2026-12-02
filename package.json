@@ -1,15 +1,16 @@
 {
   "name": "blog-seo-kit",
   "version": "0.1.0",
-  "description": "Shared blog frontmatter schema and build-time SEO checks",
+  "description": "Shared blog frontmatter schema, Pages CMS SEO fields, and build-time SEO checks",
   "type": "module",
   "engines": { "node": ">=22" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./schema": { "types": "./dist/schema.d.ts", "import": "./dist/schema.js" }
+    "./schema": { "types": "./dist/schema.d.ts", "import": "./dist/schema.js" },
+    "./pages-cms/post-fields.yml": "./pages-cms/post-fields.yml"
   },
   "bin": { "blog-seo-kit": "./dist/cli.js" },
-  "files": ["dist", "README.md"],
+  "files": ["dist", "pages-cms", "README.md"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",

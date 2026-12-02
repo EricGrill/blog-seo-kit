@@ -37,9 +37,26 @@ describe("packaged CLI", () => {
     expect(run("check", join(dir, "missing")).status).toBe(1);
   });
 
+  it("checks a site's Pages CMS config", () => {
+    const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+    let result = run("check-pages", fixture("pages-collection.yml"));
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Checked SEO fields in posts: 0 errors, 0 warnings.");
+    result = run("check-pages", fixture("pages-dogwhiz-list.yml"), "--collection", "articles");
+    expect(result.status).toBe(0);
+    result = run("check-pages", fixture("pages-dogwhiz-legacy.yml"));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('pages-dogwhiz-legacy.yml: error: articles.date: Renamed: "firstPublishedAt" must be named "date"');
+    expect(result.stderr).toContain("articles.author: Missing");
+    expect(run("check-pages", join(dir, "missing.yml")).status).toBe(1);
+  });
+
   it("has help and rejects missing, unknown or surplus arguments", () => {
-    expect(run("--help").status).toBe(0);
-    for (const args of [[], ["check"], ["oops", dir], ["check", dir, "extra"]]) {
+    const help = run("--help");
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("check-pages");
+    for (const args of [[], ["check"], ["oops", dir], ["check", dir, "extra"], ["check-pages"],
+      ["check-pages", "a.yml", "b.yml"], ["check-pages", "a.yml", "--collection"], ["check-pages", "a.yml", "--bogus"]]) {
       const result = run(...args);
       expect(result.status).toBe(2);
       expect(result.stderr).toContain("Usage:");
