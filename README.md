@@ -177,6 +177,136 @@ Collections collections with `include: "*.md"`, rooted at `src/content/blog` and
 `src/content/blog/sr`. One CLI check of `src/content/blog` validates both languages
 recursively without treating matching filenames as duplicate slugs.
 
+## Post PR checks (`post-check`)
+
+`blog-seo-kit post-check` is one provider-neutral command for every post PR. Run it
+from the site's existing GitLab CI or Local CI on the exact commit under test. It
+needs Node 22+, `git`, `bash`, `tar`, and network access to GitHub for the first
+tool download. It does not need GitHub Actions, tokens, or extra permissions.
+
+```sh
+npx --no-install blog-seo-kit post-check \
+  --base "$BASE_REF" --posts content/posts \
+  --route /blog/=content/posts --site-url https://stencilwash.com
+```
+
+It checks only the posts the change adds or modifies (`git diff base...HEAD`),
+so old posts with known problems do not block new work. A full-site run can be
+added later. `--head` defaults to `HEAD` and must be the checked-out commit;
+the command refuses to check anything else.
+
+| Check | What fails (error) | What only warns |
+| --- | --- | --- |
+| Frontmatter | `blog-seo-kit check` errors for each changed post | `check` warnings (recommended lengths) |
+| Links | Internal links that do not resolve | External links that fail in lychee (sites go down) |
+| Prose | Nothing by default; Vale `error` alerts with `--vale-fail-on-error` | Every other Vale alert |
+| Images | Markdown, HTML, or JSX images with no alt text; local images (and the frontmatter `image`) not in the repo | — |
+
+**Internal links** are links that are relative, root-relative, or on `--site-url`.
+They are resolved against the checkout in this order:
+
+1. `--route <prefix>=<dir>`: `/blog/my-post` must be `content/posts/my-post.md`
+   (or `.mdx`, or `my-post/index.md`). Declare each post route; a dynamic Next.js
+   route such as `blog/[slug]` never proves that one URL exists.
+2. A file in `--public-dir` (default `public`).
+3. A static Next.js `app`/`src/app` page or route handler (route groups and
+   `sitemap.ts`/`robots.ts` included), or a `pages`/`src/pages` page.
+
+Relative links resolve against the post's file. Use `--exclude <regex>` for
+redirects and rewrites the command cannot see; the same list goes to lychee as
+`--exclude`. External links are checked with the pinned **lychee 0.24.2**
+(SHA-256-verified download) and only produce warnings. Remote images are
+checked as external links; an image is "in the repo" only when it is local.
+
+**Prose** runs Vale with the site's `.vale.ini` when it exists (`--vale auto`,
+the default; `on` makes a missing `.vale.ini` an error, `off` skips it). It
+fetches [blog-vale-kit](https://github.com/EricGrill/blog-vale-kit) at the pinned
+commit `ad08b5b`, installs that kit's pinned Vale 3.27.0 with `install-vale.sh`,
+and refreshes `styles/Base` with `install-base-styles.sh`, as the kit's own
+workflow does. No rules are copied into this package. `--vale-kit <dir>` uses a
+local kit checkout instead.
+
+JSON article lists (`articles.json`) get the frontmatter check only.
+
+### Report and exit status
+
+```text
+blog-seo-kit post-check: 1 changed post file(s) at 6f52056… (merge base 42a731b5f8fe)
+  content/posts/pilot-bad-post.md
+frontmatter: ran
+links: ran
+prose: ran
+images: ran
+content/posts/pilot-bad-post.md:3: error: frontmatter: description: Must be at most 170 characters
+content/posts/pilot-bad-post.md:12: error: links: Internal link /blog/this-post-does-not-exist does not resolve: …
+content/posts/pilot-bad-post.md:12: warning: prose: Base.AIPhrases (suggestion): 'It is important to note' sounds like generic AI prose. …
+content/posts/pilot-bad-post.md:13: warning: links: External link https://github.com/… failed: Rejected status code: 404 Not Found
+Result: FAIL: 2 error(s), 2 warning(s).
+```
+
+Exit codes: **0** pass (warnings allowed), **1** at least one error, **2** usage
+error (bad option, unknown ref, `--head` not checked out), **3** a tool could not
+run (download, checksum, lychee, or Vale failure). A tool failure is never a
+pass. `--json <file>` also writes the report (head SHA, base, files, per-check
+status, and findings) for a CI artifact. Run `blog-seo-kit --help` for options.
+
+### Caching
+
+Tools and lychee's `.lycheecache` (one day; failures are not cached) live in
+`--cache-dir`, else `$BLOG_SEO_KIT_CACHE`, else `~/.cache/blog-seo-kit`. Point it
+at a directory the runner keeps between jobs.
+
+### Local CI (maul)
+
+Local CI checks out the PR head merged with its base and exposes the base as
+`$LCI_BASE`, so the checked-out `HEAD` is the exact commit it reports on. The
+site adds the kit as a dev dependency (`github:EricGrill/blog-seo-kit#v1`), and
+its entry in AgentBridge's `config/local-ci.json` gets one step after `install`:
+
+```json
+{
+  "name": "post-check",
+  "when": "^content/posts/",
+  "run": "BLOG_SEO_KIT_CACHE=/root/.npm/_blog-seo-kit npx --no-install blog-seo-kit post-check --base \"$LCI_BASE\" --posts content/posts --route /blog/=content/posts --site-url https://stencilwash.com"
+}
+```
+
+`/root/.npm` is the runner's persistent `local-ci-npm` volume, so the tools and
+`.lycheecache` survive between runs. The runner posts the `local-ci` commit
+status on the exact PR head: red when this step exits non-zero.
+
+**Report-back gap:** Local CI comments on the PR (last 60 log lines) only when a
+run fails. Warnings on a green run, and the full report, stay in the runner's log
+on maul (`~/local-ci/logs/<owner>__<repo>/<pr>-<sha>.log`). Changing that belongs
+to the runner, not to this kit; no extra permission or bypass is added here.
+
+### GitLab CI
+
+GitLab reports the pipeline result on the merge request's commit itself.
+
+```yaml
+post-check:
+  image: node:22-trixie
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [content/posts/**/*]
+  variables:
+    GIT_DEPTH: 0
+    BLOG_SEO_KIT_CACHE: $CI_PROJECT_DIR/.cache/blog-seo-kit
+  cache:
+    key: blog-seo-kit
+    paths: [.cache/blog-seo-kit]
+  script:
+    - npm ci
+    - npx --no-install blog-seo-kit post-check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --posts content/posts --json post-check.json
+  artifacts:
+    when: always
+    paths: [post-check.json]
+```
+
+GitLab has no built-in comment for warnings either; they are in the job log and
+the `post-check.json` artifact.
+
 ## Fleet field audit (2026-12-02)
 
 Read all 11 sites from
@@ -273,7 +403,8 @@ npm run test:package
 
 Vitest covers each schema rule and length boundary, passthrough/default behavior,
 site refinements, recursive multilingual posts, JSON lists, parser failures, and
-CLI output/exit codes. CI runs the build, typecheck, tests, and a packed-package
+CLI output/exit codes, and `post-check` against throwaway git repositories (changed-post
+selection, internal links, Next.js routes, images and alt text, exit codes). CI runs the build, typecheck, tests, and a packed-package
 installation/import/CLI smoke test on Node 22 and 24. `npm run build` emits
 JavaScript and declarations into `dist`.
 
