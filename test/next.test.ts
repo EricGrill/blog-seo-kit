@@ -119,7 +119,7 @@ describe("URL contract", () => {
     expect(blogSitemap([canonicalPost], custom)[0]?.url).toBe(canonical);
   });
 
-  it.each(["/blog/post", "//example.com/post", "javascript:alert(1)", "https://example.com/a b"])(
+  it.each(["/blog/post", "//example.com/post", "javascript:alert(1)", "https://example.com/a b", "https://example.com/post\n", "https://user:password@example.com/post"])(
     "rejects invalid URL %s instead of silently changing it", (url) => {
       const custom = { ...site, postUrl: () => url };
       expect(() => postMetadata(post, custom)).toThrow();

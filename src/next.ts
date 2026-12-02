@@ -35,7 +35,7 @@ export interface SiteConfig<T extends SeoPost = SeoPost> {
 export type PostJsonLd = Graph & { "@graph": [BlogPosting, BreadcrumbList] };
 
 function absoluteUrl(value: string): string {
-  if (!/^https?:\/\/[^\s\\]+$/.test(value)) {
+  if (value !== value.trim() || !/^https?:\/\/[^\s\\]+$/.test(value)) {
     throw new Error("Expected an absolute HTTP(S) URL");
   }
   const url = new URL(value);
