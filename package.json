@@ -1,0 +1,24 @@
+{
+  "name": "blog-seo-kit",
+  "version": "0.1.0",
+  "description": "Shared blog frontmatter schema and build-time SEO checks",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./schema": { "types": "./dist/schema.d.ts", "import": "./dist/schema.js" }
+  },
+  "bin": { "blog-seo-kit": "./dist/cli.js" },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "check": "npm run build && npm run typecheck && npm test",
+    "test:package": "npm run build && node scripts/test-package.mjs",
+    "prepare": "npm run build"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/EricGrill/blog-seo-kit.git" },
+  "dependencies": { "yaml": "^2.9.1", "zod": "^4.6.7" },
+  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^7.0.2", "vitest": "^5.1.2" }
+}
