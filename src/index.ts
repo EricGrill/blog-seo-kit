@@ -7,3 +7,5 @@ export type { PostCheckOptions, PostCheckReport, Finding, CheckName, CheckOutcom
 export { extractReferences } from "./markdown.js";
 export type { PostReference } from "./markdown.js";
 export { LYCHEE_VERSION, VALE_KIT_COMMIT } from "./tools.js";
+export { checkPagesConfig, checkPagesConfigText, formatPagesIssue, postFields, postFieldsPath } from "./pages-cms.js";
+export type { CheckPagesOptions, PagesCheckReport, PagesField, PagesIssue } from "./pages-cms.js";

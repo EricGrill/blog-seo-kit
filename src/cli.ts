@@ -1,48 +1,82 @@
 #!/usr/bin/env node
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { checkPagesConfig, formatPagesIssue } from "./pages-cms.js";
 import { formatReport, postCheck, UsageError } from "./post-check.js";
 import { ToolError } from "./tools.js";
 import { formatIssue, validatePosts } from "./validate-posts.js";
 
-const USAGE = `Usage:
-  blog-seo-kit check <postsDir|postFile>
-  blog-seo-kit post-check --base <ref> --posts <path> [--posts <path>...] [options]
+const usage = [
+  "Usage: blog-seo-kit check <postsDir|postFile>",
+  "       blog-seo-kit check-pages <path/to/.pages.yml> [--collection <name>]...",
+  "       blog-seo-kit post-check --base <ref> --posts <path> [--posts <path>...] [options]",
+  "",
+  "post-check options:",
+  "  --base <ref>            Base of the change (required), e.g. origin/main or \"$LCI_BASE\"",
+  "  --head <ref>            Commit under test; must be the checked-out HEAD (default HEAD)",
+  "  --posts <path>          Post directory or file, relative to the repository root (repeatable)",
+  "  --vale auto|on|off      Prose check; auto runs when .vale.ini exists (default auto)",
+  "  --vale-fail-on-error    Vale error-level alerts fail the check (default: report as warnings)",
+  "  --vale-kit <dir>        Use this blog-vale-kit checkout instead of the pinned commit",
+  "  --links on|internal|off on: internal links + lychee external links (default); internal: no network",
+  "  --exclude <regex>       Do not check links matching this regex (repeatable; lychee --exclude)",
+  "  --site-url <url>        Links to this origin are internal, e.g. https://stencilwash.com",
+  "  --route <prefix>=<dir>  URL prefix served from a post directory, e.g. /blog/=content/posts (repeatable)",
+  "  --public-dir <dir>      Static files served from / (default public)",
+  "  --cache-dir <dir>       Tools and .lycheecache (default $BLOG_SEO_KIT_CACHE or ~/.cache/blog-seo-kit)",
+  "  --json <file>           Also write the report as JSON",
+  "",
+  "post-check exit codes: 0 pass (warnings allowed), 1 errors found, 2 usage, 3 a tool could not run.",
+].join("\n");
 
-post-check options:
-  --base <ref>            Base of the change (required), e.g. origin/main or "$LCI_BASE"
-  --head <ref>            Commit under test; must be the checked-out HEAD (default HEAD)
-  --posts <path>          Post directory or file, relative to the repository root (repeatable)
-  --vale auto|on|off      Prose check; auto runs when .vale.ini exists (default auto)
-  --vale-fail-on-error    Vale error-level alerts fail the check (default: report as warnings)
-  --vale-kit <dir>        Use this blog-vale-kit checkout instead of the pinned commit
-  --links on|internal|off on: internal links + lychee external links (default); internal: no network
-  --exclude <regex>       Do not check links matching this regex (repeatable; lychee --exclude)
-  --site-url <url>        Links to this origin are internal, e.g. https://stencilwash.com
-  --route <prefix>=<dir>  URL prefix served from a post directory, e.g. /blog/=content/posts (repeatable)
-  --public-dir <dir>      Static files served from / (default public)
-  --cache-dir <dir>       Tools and .lycheecache (default $BLOG_SEO_KIT_CACHE or ~/.cache/blog-seo-kit)
-  --json <file>           Also write the report as JSON
-
-Exit codes: 0 pass (warnings allowed), 1 errors found, 2 usage, 3 a tool could not run.`;
+function usageError(): void {
+  console.error(usage);
+  process.exitCode = 2;
+}
 
 const args = process.argv.slice(2);
 if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-  console.log(USAGE);
+  console.log(usage);
+} else if (args[0] === "check") {
+  if (args.length !== 2 || !args[1]) usageError();
+  else {
+    const report = await validatePosts(args[1]);
+    for (const issue of report.issues) console.error(formatIssue(issue));
+    const errors = report.issues.filter((issue) => issue.severity === "error").length;
+    const warnings = report.issues.length - errors;
+    console.log(`Checked ${report.postsChecked} posts in ${report.filesChecked} files: ${errors} errors, ${warnings} warnings.`);
+    process.exitCode = report.valid ? 0 : 1;
+  }
 } else if (args[0] === "post-check") {
   await runPostCheck(args.slice(1));
-} else if (args.length !== 2 || args[0] !== "check" || !args[1]) {
-  console.error(USAGE);
-  process.exitCode = 2;
+} else if (args[0] === "check-pages") {
+  const rest = args.slice(1);
+  const files: string[] = [];
+  const collections: string[] = [];
+  let ok = true;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (arg === "--collection") {
+      const name = rest[++i];
+      if (!name) ok = false;
+      else collections.push(name);
+    } else if (arg.startsWith("-")) ok = false;
+    else files.push(arg);
+  }
+  if (!ok || files.length !== 1) usageError();
+  else {
+    const file = files[0]!;
+    const report = await checkPagesConfig(file, { collections });
+    for (const issue of report.issues) console.error(formatPagesIssue(file, issue));
+    const errors = report.issues.filter((issue) => issue.severity === "error").length;
+    const warnings = report.issues.length - errors;
+    const names = report.collections.length ? report.collections.join(", ") : "no collections";
+    console.log(`Checked SEO fields in ${names}: ${errors} errors, ${warnings} warnings.`);
+    process.exitCode = report.valid ? 0 : 1;
+  }
 } else {
-  const report = await validatePosts(args[1]);
-  for (const issue of report.issues) console.error(formatIssue(issue));
-  const errors = report.issues.filter((issue) => issue.severity === "error").length;
-  const warnings = report.issues.length - errors;
-  console.log(`Checked ${report.postsChecked} posts in ${report.filesChecked} files: ${errors} errors, ${warnings} warnings.`);
-  process.exitCode = report.valid ? 0 : 1;
+  usageError();
 }
-
 async function runPostCheck(argv: string[]): Promise<void> {
   try {
     const { values } = parseArgs({
@@ -83,7 +117,7 @@ async function runPostCheck(argv: string[]): Promise<void> {
     process.exitCode = report.toolFailure ? 3 : report.ok ? 0 : 1;
   } catch (cause) {
     if (cause instanceof UsageError || (cause instanceof TypeError && "code" in cause && String(cause.code).startsWith("ERR_PARSE_ARGS"))) {
-      console.error(`blog-seo-kit post-check: ${cause.message}\n\n${USAGE}`);
+      console.error(`blog-seo-kit post-check: ${cause.message}\n\n${usage}`);
       process.exitCode = 2;
     } else if (cause instanceof ToolError) {
       console.error(`blog-seo-kit post-check: ${cause.message}`);

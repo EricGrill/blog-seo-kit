@@ -22,6 +22,13 @@ try {
     assert.equal(typeof validatePosts, 'function');
     assert.equal(typeof postSchema.parse, 'function');
     assert.equal(typeof validatePost, 'function');
+    import { postFields, checkPagesConfigText } from 'blog-seo-kit';
+    import { readFileSync } from 'node:fs';
+    import { createRequire } from 'node:module';
+    assert.equal(postFields()[0].name, 'title');
+    const block = readFileSync(createRequire(import.meta.url).resolve('blog-seo-kit/pages-cms/post-fields.yml'), 'utf8');
+    assert.match(block, /name: imageAlt/);
+    assert.equal(checkPagesConfigText('content: [{name: posts, type: collection, fields: []}]').valid, false);
   `], { cwd: consumer, stdio: "pipe" });
 
   const post = {
