@@ -488,22 +488,51 @@ npm run test:package
 ```
 
 Vitest covers each schema rule and length boundary, passthrough/default behavior,
-site refinements, recursive multilingual posts, JSON lists, parser failures, and
-CLI output/exit codes, and `post-check` against throwaway git repositories (changed-post
-selection, internal links, Next.js routes, images and alt text, exit codes). CI runs the build, typecheck, tests, and a packed-package
+site refinements, recursive multilingual posts, JSON lists, parser failures,
+Pages CMS field/schema agreement, Next.js SEO helpers, and CLI output/exit codes.
+`post-check` tests use throwaway git repositories for changed-post selection,
+internal links, Next.js routes, images and alt text. CI runs the build, typecheck,
+tests, and a packed-package installation/import/CLI smoke test on Node 22 and 24.
+`npm run build` emits JavaScript and declarations into `dist`.
 
-site refinements, recursive multilingual posts, JSON lists, parser failures, the
-Pages CMS block's agreement with the schema, `check-pages` against fixture configs
-for a `collection` site and DogWhiz's list `file` shape, and CLI output/exit codes. CI runs the build, typecheck, tests, and a packed-package
-installation/import/CLI smoke test on Node 22 and 24. `npm run build` emits
-JavaScript and declarations into `dist`.
+### Proposed v1 release (awaiting approval)
 
-The initial PR intentionally creates **no tag**. After Eric explicitly approves
-the PR and the authorized merge service merges it, the release owner cuts an
-annotated `v1` tag at the approved default-branch commit and pushes that tag. Never
-tag the unapproved branch. Site adoption then pins `#v1` (or its immutable commit)
-and commits the resulting lockfile. Approval/tagging is a separate release step;
-this package contains no automatic release or deployment workflow.
+Proposed immutable tag target: `f156ac73962dcff4966a5706b662a1a3b3e4680e`,
+the reviewed `main` containing PRs #1–#4. This documentation does not authorize
+creating the tag. Eric must approve that exact commit on CHA-6762 first.
+
+Changelog:
+
+- Shared Zod frontmatter schema and build-time Markdown, MDX, and JSON checks,
+  including SEO length warnings and site-specific refinements ([#1](https://github.com/EricGrill/blog-seo-kit/pull/1)).
+- Shared Pages CMS SEO fields and `check-pages` configuration validation
+  ([#2](https://github.com/EricGrill/blog-seo-kit/pull/2)).
+- Next.js metadata, BlogPosting/BreadcrumbList JSON-LD, sitemap, and robots
+  helpers that preserve site-owned URLs and dates ([#3](https://github.com/EricGrill/blog-seo-kit/pull/3)).
+- Provider-neutral `post-check` for changed-post frontmatter, links, prose,
+  and images, with pinned tools and machine-readable reports
+  ([#4](https://github.com/EricGrill/blog-seo-kit/pull/4)).
+
+### Release procedure and v1.x updates
+
+1. Run the checks above on the proposed release commit. For Next.js helper
+   changes, also run both supported-major consumer tests documented below.
+2. Record the exact default-branch commit and changelog for Eric's approval.
+   Wait for explicit approval before creating any release tag. Never tag an
+   unapproved branch or assume approval carries over to a different commit.
+3. The release owner creates and pushes an annotated tag at the approved commit:
+   initially `v1`, then a new `v1.x` tag (for example, `v1.1`) for each compatible
+   fix or addition. **Never move, delete, or re-point an existing release tag.**
+   `v1` is an immutable initial release, not a floating major-version alias.
+4. After `v1` exists, remove the pending-approval notice in the adoption section
+   and record the released target here. Sites adopt `#v1` and commit their
+   lockfiles. Later fixes require deliberately updating to the new `#v1.x` ref
+   and lockfile; an existing `#v1` installation does not pick up those fixes.
+5. Open a separate PR for each site, run `npm run check:posts` and its build,
+   and leave the PR for Eric's review. Do not merge these PRs automatically.
+
+Tagging is a separate release step. This package contains no automatic release
+or deployment workflow, and no npm registry publication is required.
 
 ## Next.js metadata, structured data and crawl routes
 
