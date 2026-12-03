@@ -12,6 +12,12 @@ export interface SiteOptions {
   routes?: readonly ContentRoute[];
   /** Static files served from `/`. Defaults to `public`. */
   publicDir?: string;
+  /**
+   * Names of images a route handler generates for each post, served at `<post URL>/<name>`
+   * (e.g. `share-image` for `/blog/my-post/share-image`). Such an image resolves only when
+   * its post exists under a declared content route.
+   */
+  generatedImages?: readonly string[];
 }
 
 export type Target =
@@ -98,6 +104,7 @@ export class SiteResolver {
   readonly root: string;
   private readonly publicDir: string;
   private readonly routes: readonly ContentRoute[];
+  private readonly generatedImages: readonly string[];
   private appRoutes?: Set<string>;
 
   constructor(private readonly options: SiteOptions) {
@@ -107,6 +114,7 @@ export class SiteResolver {
       prefix: `/${route.prefix.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/"),
       dir: resolve(this.root, route.dir),
     }));
+    this.generatedImages = (options.generatedImages ?? []).map((name) => name.replace(/^\/+|\/+$/g, "")).filter(Boolean);
   }
 
   classify(url: string): Target { return classify(url, this.options.siteUrl); }
@@ -143,6 +151,18 @@ export class SiteResolver {
       return isFile(file) ? undefined : `image file ${this.show(file)} is not in the repository`;
     }
     if (target.type !== "root") return undefined;
+    // A generated post image has no file: it exists exactly when its post does.
+    const path = target.path.replace(/\/+$/, "");
+    for (const route of this.routes) {
+      for (const name of this.generatedImages) {
+        if (!path.startsWith(route.prefix) || !path.endsWith(`/${name}`)) continue;
+        const slug = path.slice(route.prefix.length, -(name.length + 1));
+        if (!slug) continue;
+        const candidates = POST_EXTENSIONS.flatMap((ext) => [join(route.dir, slug + ext), join(route.dir, slug, "index" + ext)]);
+        if (candidates.some(isFile)) return undefined;
+        return `no post ${this.show(join(route.dir, slug))}.md or .mdx for generated image ${name}`;
+      }
+    }
     const file = resolve(this.publicDir, "." + target.path);
     if (!inside(this.publicDir, file)) return "points outside the public directory";
     return isFile(file) ? undefined : `image file ${this.show(file)} is not in the repository`;

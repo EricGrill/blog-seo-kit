@@ -141,6 +141,30 @@ describe("postCheck", () => {
     ]);
   });
 
+  it("accepts a declared generated post image only when its post exists", async () => {
+    const cover = "https://site.example/blog/generated/share-image";
+    await write(root, "content/posts/generated.md", post([
+      "![Another post's card](/blog/existing/share-image)",
+      "![Missing post's card](/blog/never-existed/share-image)",
+      "![Undeclared name](/blog/existing/other-image)", "",
+    ].join("\n"), { ...goodPost, image: cover }));
+    commit();
+    // Not declared: the kit cannot know a route handler serves these, so they fail as before.
+    expect((await check()).findings.map((finding) => finding.message)).toEqual([
+      `Cover image ${cover}: image file public/blog/generated/share-image is not in the repository`,
+      "Image /blog/existing/share-image: image file public/blog/existing/share-image is not in the repository",
+      "Image /blog/never-existed/share-image: image file public/blog/never-existed/share-image is not in the repository",
+      "Image /blog/existing/other-image: image file public/blog/existing/other-image is not in the repository",
+    ]);
+    const report = await check({ generatedImages: ["share-image"] });
+    expect(report.findings.map((finding) => [finding.check, finding.severity, finding.message])).toEqual([
+      ["images", "error", "Image /blog/never-existed/share-image: no post content/posts/never-existed.md or .mdx for generated image share-image"],
+      ["images", "error", "Image /blog/existing/other-image: image file public/blog/existing/other-image is not in the repository"],
+    ]);
+    // A generated image needs a declared post route to prove its post.
+    expect((await check({ generatedImages: ["share-image"], routes: [] })).findings.filter((finding) => finding.check === "images")).toHaveLength(4);
+  });
+
   it("does not let a dynamic route hide a missing post, and honours excludes", async () => {
     await write(root, "content/posts/x.md", post("[a](/blog/missing) [b](/legacy/redirected)\n"));
     commit();
@@ -166,6 +190,18 @@ describe("postCheck", () => {
     expect(report.ok).toBe(false);
     expect(report.checks.find((outcome) => outcome.check === "prose")).toMatchObject({ status: "failed" });
     expect((await check({ vale: "auto" })).checks.find((outcome) => outcome.check === "prose")).toMatchObject({ status: "skipped" });
+  });
+
+  it("CLI accepts --generated-image and rejects a value that is not one path segment", async () => {
+    await write(root, "content/posts/card.md", post("Fine.\n", { ...goodPost, image: "/blog/card/share-image" }));
+    commit();
+    const args = ["post-check", "--base", base, "--posts", "content/posts", "--links", "internal", "--vale", "off", "--route", "/blog/=content/posts"];
+    const run = (...extra: string[]) => spawnSync(process.execPath, [cli, ...args, ...extra], { cwd: root, encoding: "utf8" });
+    expect(run().status).toBe(1);
+    expect(run("--generated-image", "share-image").status).toBe(0);
+    const bad = run("--generated-image", "blog/share-image");
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toContain("--generated-image blog/share-image: expected one path segment");
   });
 
   it("CLI prints a file:line report and exits 0, 1 or 2", async () => {
