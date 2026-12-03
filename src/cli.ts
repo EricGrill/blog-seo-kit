@@ -1,10 +1,32 @@
 #!/usr/bin/env node
+import { writeFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
 import { checkPagesConfig, formatPagesIssue } from "./pages-cms.js";
+import { formatReport, postCheck, UsageError } from "./post-check.js";
+import { ToolError } from "./tools.js";
 import { formatIssue, validatePosts } from "./validate-posts.js";
 
 const usage = [
   "Usage: blog-seo-kit check <postsDir|postFile>",
   "       blog-seo-kit check-pages <path/to/.pages.yml> [--collection <name>]...",
+  "       blog-seo-kit post-check --base <ref> --posts <path> [--posts <path>...] [options]",
+  "",
+  "post-check options:",
+  "  --base <ref>            Base of the change (required), e.g. origin/main or \"$LCI_BASE\"",
+  "  --head <ref>            Commit under test; must be the checked-out HEAD (default HEAD)",
+  "  --posts <path>          Post directory or file, relative to the repository root (repeatable)",
+  "  --vale auto|on|off      Prose check; auto runs when .vale.ini exists (default auto)",
+  "  --vale-fail-on-error    Vale error-level alerts fail the check (default: report as warnings)",
+  "  --vale-kit <dir>        Use this blog-vale-kit checkout instead of the pinned commit",
+  "  --links on|internal|off on: internal links + lychee external links (default); internal: no network",
+  "  --exclude <regex>       Do not check links matching this regex (repeatable; lychee --exclude)",
+  "  --site-url <url>        Links to this origin are internal, e.g. https://stencilwash.com",
+  "  --route <prefix>=<dir>  URL prefix served from a post directory, e.g. /blog/=content/posts (repeatable)",
+  "  --public-dir <dir>      Static files served from / (default public)",
+  "  --cache-dir <dir>       Tools and .lycheecache (default $BLOG_SEO_KIT_CACHE or ~/.cache/blog-seo-kit)",
+  "  --json <file>           Also write the report as JSON",
+  "",
+  "post-check exit codes: 0 pass (warnings allowed), 1 errors found, 2 usage, 3 a tool could not run.",
 ].join("\n");
 
 function usageError(): void {
@@ -25,6 +47,8 @@ if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
     console.log(`Checked ${report.postsChecked} posts in ${report.filesChecked} files: ${errors} errors, ${warnings} warnings.`);
     process.exitCode = report.valid ? 0 : 1;
   }
+} else if (args[0] === "post-check") {
+  await runPostCheck(args.slice(1));
 } else if (args[0] === "check-pages") {
   const rest = args.slice(1);
   const files: string[] = [];
@@ -52,4 +76,52 @@ if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   }
 } else {
   usageError();
+}
+async function runPostCheck(argv: string[]): Promise<void> {
+  try {
+    const { values } = parseArgs({
+      args: argv, allowPositionals: false, strict: true,
+      options: {
+        base: { type: "string" }, head: { type: "string" }, posts: { type: "string", multiple: true },
+        vale: { type: "string" }, "vale-fail-on-error": { type: "boolean" }, "vale-kit": { type: "string" },
+        links: { type: "string" }, exclude: { type: "string", multiple: true }, "site-url": { type: "string" },
+        route: { type: "string", multiple: true }, "public-dir": { type: "string" }, "cache-dir": { type: "string" },
+        json: { type: "string" },
+      },
+    });
+    if (!values.base) throw new UsageError("--base is required");
+    if (!values.posts?.length) throw new UsageError("--posts is required");
+    const choice = <T extends string>(name: string, value: string | undefined, allowed: readonly T[]): T | undefined => {
+      if (value !== undefined && !allowed.includes(value as T)) throw new UsageError(`--${name} must be one of ${allowed.join(", ")}`);
+      return value as T | undefined;
+    };
+    const routes = (values.route ?? []).map((route) => {
+      const at = route.indexOf("=");
+      if (at < 1 || at === route.length - 1) throw new UsageError(`--route ${route}: expected <prefix>=<dir>`);
+      return { prefix: route.slice(0, at), dir: route.slice(at + 1) };
+    });
+    for (const pattern of values.exclude ?? []) {
+      try { new RegExp(pattern); } catch { throw new UsageError(`--exclude ${pattern}: not a valid regular expression`); }
+    }
+    if (values["site-url"] && !/^https?:\/\/[^/\s]+/.test(values["site-url"])) throw new UsageError("--site-url must be an absolute http(s) URL");
+    const report = await postCheck({
+      base: values.base, head: values.head, posts: values.posts,
+      vale: choice("vale", values.vale, ["auto", "on", "off"] as const),
+      valeFailOnError: values["vale-fail-on-error"], valeKit: values["vale-kit"],
+      links: choice("links", values.links, ["on", "internal", "off"] as const),
+      exclude: values.exclude, siteUrl: values["site-url"], routes, publicDir: values["public-dir"],
+      cacheDir: values["cache-dir"],
+    });
+    console.log(formatReport(report));
+    if (values.json) await writeFile(values.json, JSON.stringify(report, null, 2) + "\n");
+    process.exitCode = report.toolFailure ? 3 : report.ok ? 0 : 1;
+  } catch (cause) {
+    if (cause instanceof UsageError || (cause instanceof TypeError && "code" in cause && String(cause.code).startsWith("ERR_PARSE_ARGS"))) {
+      console.error(`blog-seo-kit post-check: ${cause.message}\n\n${usage}`);
+      process.exitCode = 2;
+    } else if (cause instanceof ToolError) {
+      console.error(`blog-seo-kit post-check: ${cause.message}`);
+      process.exitCode = 3;
+    } else throw cause;
+  }
 }

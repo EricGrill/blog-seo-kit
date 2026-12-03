@@ -17,7 +17,8 @@ try {
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from 'node:assert/strict';
     import { postMetadata, postJsonLd, blogSitemap, robotsConfig } from 'blog-seo-kit/next';
-    import { validatePosts } from 'blog-seo-kit';
+    import { validatePosts, postCheck } from 'blog-seo-kit';
+    assert.equal(typeof postCheck, 'function');
     import { postSchema, validatePost } from 'blog-seo-kit/schema';
     await assert.rejects(() => import('next'), { code: 'ERR_MODULE_NOT_FOUND' });
     assert.equal(typeof postMetadata, 'function');
@@ -52,6 +53,11 @@ try {
   result = spawnSync(bin, ["check", file], { cwd: consumer, encoding: "utf8" });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /articles\.json: error: \[0\]\.title: Must be at most 70 characters/);
+  result = spawnSync(bin, ["--help"], { cwd: consumer, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /blog-seo-kit post-check --base <ref> --posts <path>/);
+  result = spawnSync(bin, ["post-check"], { cwd: consumer, encoding: "utf8" });
+  assert.equal(result.status, 2, result.stderr);
   console.log("Packed package imports and installed CLI passed.");
 } finally {
   await rm(consumer, { recursive: true, force: true });
