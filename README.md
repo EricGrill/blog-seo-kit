@@ -35,9 +35,8 @@ The checker does not rewrite posts, filter drafts, or execute Markdown/MDX.
 ## Adopt in a site
 
 The public repository follows [blog-vale-kit's versioned-ref adoption](https://github.com/EricGrill/blog-vale-kit).
-**`v1` is pending Eric's approval of the implementation PR; it is not available yet.**
-For evaluation, install the reviewed branch's exact commit SHA in place of `v1`.
-After approval and the tag exists:
+**`v1` is available as an immutable release tag.** It resolves to reviewed commit
+`f156ac73962dcff4966a5706b662a1a3b3e4680e` (PRs #1–#4). Install it with:
 
 ```sh
 npm install --save-dev 'github:EricGrill/blog-seo-kit#v1'
@@ -495,11 +494,11 @@ internal links, Next.js routes, images and alt text. CI runs the build, typechec
 tests, and a packed-package installation/import/CLI smoke test on Node 22 and 24.
 `npm run build` emits JavaScript and declarations into `dist`.
 
-### Proposed v1 release (awaiting approval)
+### v1 release
 
-Proposed immutable tag target: `f156ac73962dcff4966a5706b662a1a3b3e4680e`,
-the reviewed `main` containing PRs #1–#4. This documentation does not authorize
-creating the tag. Eric must approve that exact commit on CHA-6762 first.
+Immutable tag target: `f156ac73962dcff4966a5706b662a1a3b3e4680e`,
+the reviewed `main` containing PRs #1–#4. Released on 2026-12-02 under
+CHA-6762 following the product owner’s instruction to proceed with this target.
 
 Changelog:
 
