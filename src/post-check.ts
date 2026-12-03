@@ -79,6 +79,19 @@ export function changedPosts(root: string, base: string, head: string, posts: re
   return output.split("\0").filter((path) => path && isPost(path)).sort();
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * lychee patterns for the site's own origin (with and without `www.`, http or https). Those links
+ * are already resolved against the checkout; fetching them would warn about sibling posts that
+ * are not deployed yet.
+ */
+export function siteOriginExcludes(siteUrl?: string): string[] {
+  if (!siteUrl) return [];
+  const host = new URL(siteUrl).host.replace(/^www\./, "");
+  return [`(?i)^https?://(www\\.)?${escapeRegExp(host)}([/?#]|$)`];
+}
+
 export async function postCheck(options: PostCheckOptions): Promise<PostCheckReport> {
   const root = git(resolve(options.cwd ?? "."), ["rev-parse", "--show-toplevel"]).trim();
   const head = git(root, ["rev-parse", "--verify", `${options.head ?? "HEAD"}^{commit}`]).trim();
@@ -87,6 +100,10 @@ export async function postCheck(options: PostCheckOptions): Promise<PostCheckRep
     throw new UsageError(`--head ${options.head} is ${head.slice(0, 12)} but HEAD is ${checkedOut.slice(0, 12)}; check out the exact commit under test first`);
   }
   if (!options.posts.length) throw new UsageError("at least one --posts path is required");
+  // A mistyped or cwd-relative path would match no changes and pass vacuously.
+  for (const path of options.posts) {
+    if (!existsSync(resolve(root, path))) throw new UsageError(`--posts ${path}: ${resolve(root, path)} does not exist (paths are relative to the repository root ${root})`);
+  }
   const baseSha = git(root, ["rev-parse", "--verify", `${options.base}^{commit}`]).trim();
   const mergeBase = git(root, ["merge-base", baseSha, head]).trim();
   const files = changedPosts(root, baseSha, head, options.posts);
@@ -120,7 +137,9 @@ export async function postCheck(options: PostCheckOptions): Promise<PostCheckRep
     for (const ref of extractReferences(source)) {
       const target = site.classify(ref.url);
       if (ref.kind === "image") {
-        if (ref.alt === undefined || !ref.alt.trim()) {
+        // HTML/JSX `alt=""` is the standard way to mark a decorative image, so only a missing
+        // attribute fails there. Markdown cannot say "decorative", so `![](...)` must have alt text.
+        if (ref.alt === undefined || (!ref.html && !ref.alt.trim())) {
           add({ check: "images", severity: "error", file, line: ref.line, message: `Image ${ref.url} has no alt text` });
         }
         const problem = site.checkImage(target, absolute);
@@ -152,7 +171,7 @@ export async function postCheck(options: PostCheckOptions): Promise<PostCheckRep
       await mkdir(cache, { recursive: true });
       const args = ["--no-progress", "--format", "json", "--scheme", "https", "--scheme", "http",
         "--cache", "--max-cache-age", "1d", "--cache-exclude-status", "400..", "--max-retries", "2", "--timeout", "20",
-        "--root-dir", root, ...(options.exclude ?? []).flatMap((pattern) => ["--exclude", pattern]),
+        "--root-dir", root, ...[...(options.exclude ?? []), ...siteOriginExcludes(options.siteUrl)].flatMap((pattern) => ["--exclude", pattern]),
         ...markdownFiles.map((file) => join(root, file))];
       // Run in the cache directory so `.lycheecache` persists between runs that share it.
       const result = runTool(lychee, args, cache);

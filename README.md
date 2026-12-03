@@ -200,7 +200,14 @@ the command refuses to check anything else.
 | Frontmatter | `blog-seo-kit check` errors for each changed post | `check` warnings (recommended lengths) |
 | Links | Internal links that do not resolve | External links that fail in lychee (sites go down) |
 | Prose | Nothing by default; Vale `error` alerts with `--vale-fail-on-error` | Every other Vale alert |
-| Images | Markdown, HTML, or JSX images with no alt text; local images (and the frontmatter `image`) not in the repo | — |
+| Images | Markdown images with empty alt text (`![](...)`), HTML or JSX images with no `alt` attribute; local images (and the frontmatter `image`) not in the repo | — |
+
+An explicit `alt=""` on an HTML or JSX image is accepted: it is the standard way to
+mark a decorative image. Markdown has no way to say "decorative", so `![](...)` fails.
+
+`--posts` paths are relative to the repository root and must exist; a mistyped
+path (or one relative to a subdirectory) is a usage error (exit 2), never a
+vacuous pass.
 
 **Internal links** are links that are relative, root-relative, or on `--site-url`.
 They are resolved against the checkout in this order:
@@ -214,7 +221,9 @@ They are resolved against the checkout in this order:
 
 Relative links resolve against the post's file. Use `--exclude <regex>` for
 redirects and rewrites the command cannot see; the same list goes to lychee as
-`--exclude`. External links are checked with the pinned **lychee 0.24.2**
+`--exclude`. Links to the `--site-url` origin (with or without `www.`) are
+resolved against the checkout and excluded from lychee, so links to sibling posts
+that are not deployed yet do not warn. External links are checked with the pinned **lychee 0.24.2**
 (SHA-256-verified download) and only produce warnings. Remote images are
 checked as external links; an image is "in the repo" only when it is local.
 

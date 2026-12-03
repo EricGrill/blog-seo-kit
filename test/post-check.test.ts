@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { extractReferences } from "../src/markdown.js";
-import { postCheck } from "../src/post-check.js";
+import { postCheck, siteOriginExcludes } from "../src/post-check.js";
 import { classify, nextRoutes } from "../src/site-paths.js";
 import { goodPost, markdown } from "./helpers.js";
 
@@ -40,8 +40,8 @@ describe("extractReferences", () => {
     expect(extractReferences(source)).toEqual([
       { kind: "link", url: "/blog/a", line: 5 },
       { kind: "image", url: "./img.png", line: 5, alt: "alt text" },
-      { kind: "image", url: "/a.png", line: 10, alt: undefined },
-      { kind: "image", url: "/b.png", line: 11, alt: "B" },
+      { kind: "image", url: "/a.png", line: 10, alt: undefined, html: true },
+      { kind: "image", url: "/b.png", line: 11, alt: "B", html: true },
       { kind: "link", url: "https://example.org/page", line: 15 },
       { kind: "image", url: "/i.png", line: 15, alt: "ref image" },
       { kind: "link", url: "#top", line: 19 },
@@ -57,6 +57,18 @@ describe("classify", () => {
     expect(classify("https://www.site.example/blog/a%20b?x=1", "https://site.example")).toEqual({ type: "root", path: "/blog/a b" });
     expect(classify("/blog/a#h")).toEqual({ type: "root", path: "/blog/a" });
     expect(classify("../x.md")).toEqual({ type: "relative", path: "../x.md" });
+  });
+});
+
+describe("siteOriginExcludes", () => {
+  it("excludes the site origin and its www. variant from lychee, and nothing else", () => {
+    expect(siteOriginExcludes()).toEqual([]);
+    const [pattern] = siteOriginExcludes("https://www.site.example/blog");
+    // lychee uses Rust regex; strip the inline flag to test the rest with JS.
+    expect(pattern!.startsWith("(?i)")).toBe(true);
+    const regex = new RegExp(pattern!.slice(4), "i");
+    for (const url of ["https://site.example/blog/new-post", "http://www.site.example", "https://WWW.Site.example/?x=1"]) expect(regex.test(url), url).toBe(true);
+    for (const url of ["https://site.example.evil.test/x", "https://othersite.example/x", "https://sitexexample/x", "https://cdn.site.example/x"]) expect(regex.test(url), url).toBe(false);
   });
 });
 
@@ -116,7 +128,7 @@ describe("postCheck", () => {
   });
 
   it("requires alt text and image files that exist in the repository", async () => {
-    await write(root, "content/posts/images.md", post("![](/images/aircraft.webp)\n\n<img src=\"./missing.png\" alt=\"Missing\">\n",
+    await write(root, "content/posts/images.md", post("![](/images/aircraft.webp)\n\n<img src=\"./missing.png\" alt=\"Missing\">\n<img src=\"/images/aircraft.webp\" alt=\"\">\n<img src=\"/images/aircraft.webp\">\n",
       { ...goodPost, image: "/images/cover-missing.webp" }));
     commit();
     const report = await check();
@@ -124,6 +136,8 @@ describe("postCheck", () => {
       ["images", 9, "Cover image /images/cover-missing.webp: image file public/images/cover-missing.webp is not in the repository"],
       ["images", 13, "Image /images/aircraft.webp has no alt text"],
       ["images", 15, "Image ./missing.png: image file content/posts/missing.png is not in the repository"],
+      // Line 16's HTML alt="" marks a decorative image and passes; line 17 has no alt at all.
+      ["images", 17, "Image /images/aircraft.webp has no alt text"],
     ]);
   });
 
@@ -141,6 +155,8 @@ describe("postCheck", () => {
     commit();
     await expect(check({ head: base })).rejects.toThrow(/check out the exact commit/);
     await expect(check({ base: "no-such-ref" })).rejects.toThrow(/no-such-ref/);
+    await expect(check({ posts: ["content/postz"] })).rejects.toThrow(/--posts content\/postz: .* does not exist/);
+    await expect(check({ posts: ["content/posts", "posts"] })).rejects.toThrow(/--posts posts:/);
   });
 
   it("fails when Vale is required but the site has no .vale.ini", async () => {
@@ -165,9 +181,14 @@ describe("postCheck", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("content/posts/ok.md:13: error: links: Internal link /blog/nope does not resolve");
     expect(result.stdout).toContain("Result: FAIL: 1 error(s), 0 warning(s).");
-    for (const bad of [["post-check"], ["post-check", "--base", base], [...args, "--vale", "maybe"], [...args, "--route", "nope"], [...args, "--bogus"]]) {
+    for (const bad of [["post-check"], ["post-check", "--base", base], [...args, "--vale", "maybe"], [...args, "--route", "nope"], [...args, "--bogus"],
+      ["post-check", "--base", base, "--posts", "content/postz", "--links", "internal", "--vale", "off"]]) {
       expect(spawnSync(process.execPath, [cli, ...bad], { cwd: root, encoding: "utf8" }).status).toBe(2);
     }
+    // Run from a subdirectory with a path relative to it: a usage error, not a vacuous pass.
+    result = spawnSync(process.execPath, [cli, "post-check", "--base", base, "--posts", "posts", "--links", "internal", "--vale", "off"], { cwd: join(root, "content"), encoding: "utf8" });
+    expect(result.status, result.stdout).toBe(2);
+    expect(result.stderr).toContain("relative to the repository root");
   });
 });
 

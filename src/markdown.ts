@@ -5,6 +5,8 @@ export interface PostReference {
   line: number;
   /** Image alt text; `undefined` when the tag has no alt attribute. JSX expressions count as present. */
   alt?: string;
+  /** True for HTML/JSX `<img>`/`<Image>` tags, where `alt=""` marks a decorative image. */
+  html?: true;
 }
 
 /** Blank out text while keeping its length and newlines, so offsets still map to the right line. */
@@ -88,7 +90,7 @@ export function extractReferences(source: string): PostReference[] {
     } else {
       const src = attribute(tag, "src");
       if (src === undefined || src.startsWith("{")) continue; // imported or computed images are checked by the build
-      found.push({ kind: "image", url: src, line, alt: attribute(tag, "alt") });
+      found.push({ kind: "image", url: src, line, alt: attribute(tag, "alt"), html: true });
     }
   }
   return found.sort((a, b) => a.line - b.line);
