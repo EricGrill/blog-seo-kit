@@ -23,6 +23,8 @@ const usage = [
   "  --site-url <url>        Links to this origin are internal, e.g. https://stencilwash.com",
   "  --route <prefix>=<dir>  URL prefix served from a post directory, e.g. /blog/=content/posts (repeatable)",
   "  --public-dir <dir>      Static files served from / (default public)",
+  "  --generated-image <name> Each post under a --route also serves a generated image at <post URL>/<name>,",
+  "                          e.g. share-image; it resolves only when that post exists (repeatable)",
   "  --cache-dir <dir>       Tools and .lycheecache (default $BLOG_SEO_KIT_CACHE or ~/.cache/blog-seo-kit)",
   "  --json <file>           Also write the report as JSON",
   "",
@@ -86,6 +88,7 @@ async function runPostCheck(argv: string[]): Promise<void> {
         vale: { type: "string" }, "vale-fail-on-error": { type: "boolean" }, "vale-kit": { type: "string" },
         links: { type: "string" }, exclude: { type: "string", multiple: true }, "site-url": { type: "string" },
         route: { type: "string", multiple: true }, "public-dir": { type: "string" }, "cache-dir": { type: "string" },
+        "generated-image": { type: "string", multiple: true },
         json: { type: "string" },
       },
     });
@@ -103,6 +106,9 @@ async function runPostCheck(argv: string[]): Promise<void> {
     for (const pattern of values.exclude ?? []) {
       try { new RegExp(pattern); } catch { throw new UsageError(`--exclude ${pattern}: not a valid regular expression`); }
     }
+    for (const name of values["generated-image"] ?? []) {
+      if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new UsageError(`--generated-image ${name}: expected one path segment such as share-image`);
+    }
     if (values["site-url"] && !/^https?:\/\/[^/\s]+/.test(values["site-url"])) throw new UsageError("--site-url must be an absolute http(s) URL");
     const report = await postCheck({
       base: values.base, head: values.head, posts: values.posts,
@@ -110,6 +116,7 @@ async function runPostCheck(argv: string[]): Promise<void> {
       valeFailOnError: values["vale-fail-on-error"], valeKit: values["vale-kit"],
       links: choice("links", values.links, ["on", "internal", "off"] as const),
       exclude: values.exclude, siteUrl: values["site-url"], routes, publicDir: values["public-dir"],
+      generatedImages: values["generated-image"],
       cacheDir: values["cache-dir"],
     });
     console.log(formatReport(report));

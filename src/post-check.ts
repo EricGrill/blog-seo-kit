@@ -56,6 +56,8 @@ export interface PostCheckOptions {
   siteUrl?: string;
   routes?: readonly ContentRoute[];
   publicDir?: string;
+  /** Images a route handler generates per post at `<post URL>/<name>`; see `SiteOptions.generatedImages`. */
+  generatedImages?: readonly string[];
   /** Tool and `.lycheecache` directory. See `cacheDir`. */
   cacheDir?: string;
   /** Site schema refinements, as for `validatePosts`. */
@@ -107,7 +109,7 @@ export async function postCheck(options: PostCheckOptions): Promise<PostCheckRep
   const baseSha = git(root, ["rev-parse", "--verify", `${options.base}^{commit}`]).trim();
   const mergeBase = git(root, ["merge-base", baseSha, head]).trim();
   const files = changedPosts(root, baseSha, head, options.posts);
-  const site = new SiteResolver({ root, siteUrl: options.siteUrl, routes: options.routes, publicDir: options.publicDir });
+  const site = new SiteResolver({ root, siteUrl: options.siteUrl, routes: options.routes, publicDir: options.publicDir, generatedImages: options.generatedImages });
   const findings: Finding[] = [];
   const checks: CheckOutcome[] = [];
   let toolFailure = false;

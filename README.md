@@ -218,6 +218,15 @@ They are resolved against the checkout in this order:
 3. A static Next.js `app`/`src/app` page or route handler (route groups and
    `sitemap.ts`/`robots.ts` included), or a `pages`/`src/pages` page.
 
+**Generated post images.** Some sites serve a post's share image from a route
+handler (`blog/[slug]/share-image/route.tsx`) instead of a file, so the frontmatter
+`image` is a URL such as `https://quarterrock.com/blog/my-post/share-image`. There
+is no file to find, and a dynamic route never proves one URL exists. Declare the
+image name with `--generated-image share-image` (repeatable; `generatedImages` in
+the API). An image at `<post URL>/<name>` then resolves exactly when that post
+exists under a declared `--route`. An image for a post that does not exist still
+fails, and so does any other missing image. `--exclude` never applies to images.
+
 Relative links resolve against the post's file. Use `--exclude <regex>` for
 redirects and rewrites the command cannot see; the same list goes to lychee as
 `--exclude`. Links to the `--site-url` origin (with or without `www.`) are
