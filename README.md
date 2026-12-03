@@ -495,3 +495,198 @@ annotated `v1` tag at the approved default-branch commit and pushes that tag. Ne
 tag the unapproved branch. Site adoption then pins `#v1` (or its immutable commit)
 and commits the resulting lockfile. Approval/tagging is a separate release step;
 this package contains no automatic release or deployment workflow.
+
+## Next.js metadata, structured data and crawl routes
+
+Import the helpers from **`blog-seo-kit/next`** in App Router server code. They use
+Next's built-in `Metadata` and `MetadataRoute` types and work with Next.js **15 and
+16**. Next is an optional peer: schema/CLI consumers do not need to install it.
+The helpers import Next and `schema-dts` only as types; they add no Next runtime,
+React component, `next-seo`, or `next-sitemap` dependency to a site.
+
+### Site configuration and URL contract
+
+Each site owns its route builder. The kit never constructs a `/blog`, `/articles`,
+or language-prefixed post route. `post.canonical`, when supplied, takes precedence
+over `site.postUrl(post)` in **all three** metadata, JSON-LD and sitemap outputs.
+Both must be absolute HTTP(S) URLs. They are validated and returned unchanged:
+no hostname, case, percent-encoding, query, or trailing-slash normalization.
+Use the current live canonical, including `www` where applicable; do not derive a
+new slug from the title. Explicit cross-domain canonicals also take precedence;
+filter those posts before `blogSitemap` if your sitemap must contain only local URLs.
+
+```ts
+// lib/blog-seo.ts (the routes in this example belong to this example site)
+import type { Post } from "blog-seo-kit/schema";
+import type { SiteConfig } from "blog-seo-kit/next";
+
+export type RoutedPost = Post & { slug: string };
+export const site: SiteConfig<RoutedPost> = {
+  domain: "https://www.example.com", // origin only, optional final slash
+  name: "Aircraft Journal",
+  defaultAuthor: { name: "Example Author", url: "https://www.example.com/about" },
+  defaultOgImage: "/images/default.webp",
+  logo: "/logo.png",
+  postUrl: (post) => `https://www.example.com/articles/${post.slug}`,
+  breadcrumbs: () => [
+    { name: "Home", url: "https://www.example.com" },
+    { name: "Articles", url: "https://www.example.com/articles" },
+  ],
+};
+```
+
+`SiteConfig<T>` preserves the site's own fields in callbacks, e.g. a filename slug,
+locale, or archived route. `domain`, `name`, `defaultAuthor`, `defaultOgImage`,
+`logo`, and `postUrl` are required. `defaultAuthor` may also be a name string.
+`breadcrumbs(post)` supplies ancestors only; the current post is appended with
+one-based positions. Without that callback, the list contains the site home and
+post, with no guessed index route. Localize ancestor names/URLs in the callback.
+
+Images and logo accept root-relative paths, paths relative to the origin, or
+absolute HTTP(S) URLs. They become absolute URLs; remote image URLs stay unchanged.
+The helpers do not invent image dimensions. `postMetadata` includes image alt text
+on both Open Graph and Twitter, an article type, authors, tags, published time,
+and modified time. Next renders `article:published_time` and
+`article:modified_time` from `openGraph.publishedTime` / `modifiedTime`.
+
+`postJsonLd` returns `{ "@context": "https://schema.org", "@graph": [...] }`, with
+one `BlogPosting` and one `BreadcrumbList`, typed with `schema-dts`. Its default
+publisher is an `Organization` using the site name, domain and logo. Set optional
+`site.publisher` to an existing `Person` or richer `Organization` to preserve a
+site's established identity (ericgrill.com uses a `Person`). The default author's
+profile URL is retained for posts by that author, never assigned to guest authors.
+
+The helpers accept `Post` or a narrower `SeoPost` adapter with required `title`,
+`description`, `date` and optional remaining SEO fields. Omitted author/image use
+site defaults; a fallback image uses the site name as alt text. This convenience
+for existing loaders **does not relax `postSchema`**: validate migrated posts with
+the strict schema before calling the helpers. Helpers do not parse or repair dates.
+
+### Page metadata and JSON-LD
+
+```tsx
+// app/articles/[slug]/page.tsx
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { postMetadata, postJsonLd } from "blog-seo-kit/next";
+import { site } from "@/lib/blog-seo";
+import { getPostBySlug } from "@/lib/posts"; // returns RoutedPost | undefined
+
+type Props = { params: Promise<{ slug: string }> };
+
+async function publishedPost({ params }: Props) {
+  const { slug } = await params;
+  const post = await getPostBySlug(slug);
+  if (!post || post.draft) notFound();
+  return post;
+}
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  return postMetadata(await publishedPost(props), site);
+}
+
+export default async function Page(props: Props) {
+  const post = await publishedPost(props);
+  return (
+    <article>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(postJsonLd(post, site)).replace(/</g, "\\u003c"),
+        }}
+      />
+      <h1>{post.title}</h1>
+      {/* Render the site's existing post body here. */}
+    </article>
+  );
+}
+```
+
+Always escape `<` when embedding JSON-LD in HTML, as the Next.js guide recommends;
+`JSON.stringify` alone does not prevent a `</script>` sequence in a post field.
+Use a native `script` element. The helper returns data, not HTML.
+
+`title` is the post title string, so existing parent layout title templates still
+apply. Sites can override the returned `title` or merge `twitter.creator`, locale,
+alternate languages, or other site-specific metadata. For example, retain
+an existing `documentTitle(...)` policy by returning
+`{ ...postMetadata(post, site), title: documentTitle(post.title) }`.
+File-based OG image routes have higher precedence in Next; retain them when used.
+Draft metadata includes `noindex, nofollow`, but the site must still exclude drafts
+from public loaders, `generateStaticParams`, and page rendering.
+
+### Sitemap and robots
+
+```ts
+// app/sitemap.ts
+import type { MetadataRoute } from "next";
+import { blogSitemap } from "blog-seo-kit/next";
+import { site } from "@/lib/blog-seo";
+import { getAllPosts } from "@/lib/posts";
+import { staticPageEntries } from "@/lib/sitemap-pages";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  return [...staticPageEntries, ...blogSitemap(await getAllPosts(), site)];
+}
+```
+
+`blogSitemap` returns only post entries, omits drafts before resolving their URLs,
+and sets `lastModified` to `updated ?? date` as the original ISO date string.
+Metadata and JSON-LD use the same fallback. No helper reads the build clock.
+Keep existing recorded edit dates: when adapting ericgrill.com, map
+`postDateModified(slug, date)` into `updated` rather than discarding its content-date
+registry. Preserve static page dates, index-page dates, priorities, change
+frequencies and other working sitemap behavior in the site's wrapper.
+
+```ts
+// app/robots.ts
+import type { MetadataRoute } from "next";
+import { robotsConfig } from "blog-seo-kit/next";
+import { site } from "@/lib/blog-seo";
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    ...robotsConfig(site),
+    // Preserve this site's existing exclusions; these are not kit defaults.
+    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/admin/"] },
+  };
+}
+```
+
+`robotsConfig` defaults to allowing `/` for all crawlers and points to
+`${site.domain}/sitemap.xml` with exactly one joining slash. Its only required
+input is `domain`. Override the returned rules or sitemap for existing exclusions,
+base paths, or multiple sitemaps. Keep ericgrill.com's `/admin-login` exclusion too
+when migrating that site. Static-export apps must mark metadata routes
+`export const dynamic = "force-static"`.
+
+### Verification
+
+Before implementation, the bundled Next.js **16.4.6** docs were read in a local
+PostForge site's `node_modules/next/dist/docs/`: `generate-metadata.md`,
+`json-ld.md`, and the `robots.md` / `sitemap.md` metadata file conventions.
+The implementation was also checked against ericgrill.com's metadata,
+`components/JsonLd.tsx`, robots, sitemap and recorded content-date helpers.
+
+```sh
+npm run check
+npm run test:package
+NEXT_TEST_VERSION=15.5.28 npm run test:next
+NEXT_TEST_VERSION=16.4.6 npm run test:next
+npm run build && node examples/next-seo.mjs
+```
+
+The consumer test packs the package, installs it in a temporary App Router app,
+typechecks and builds it, then inspects exported HTML, sitemap XML and robots text.
+It checks canonical preservation, article dates, social metadata, both JSON-LD
+nodes, and draft exclusion. The ordinary package test also imports the helpers
+without installing Next, to catch accidental runtime framework imports.
+
+The synthetic sample in `examples/next-seo.mjs` was submitted as an HTML JSON-LD
+script to the [Schema.org validator](https://validator.schema.org/) on 2026-12-02.
+It detected **2 items (BlogPosting and BreadcrumbList), 0 errors, 0 warnings**.
+The response counts and sample SHA-256 are recorded in
+`examples/next-seo.validation.json`.
+To repeat, build and run the sample, then paste the JSON into the validator's
+Code Snippet tab. This is vocabulary validation, not a guarantee of search ranking
+or rich-result eligibility.

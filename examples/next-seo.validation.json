@@ -1,0 +1,22 @@
+{
+  "validator": "https://validator.schema.org/validate",
+  "checkedAt": "2026-12-02T23:47:40.759773+00:00",
+  "sample": "node examples/next-seo.mjs",
+  "sampleSha256": "b55abbb7d4fb27a273358c7a6ebf70fa23103a7cc3187e63d9aa177c8fe59380",
+  "submission": "HTML script[type=\"application/ld+json\"] containing the sample graph",
+  "totalNumErrors": 0,
+  "totalNumWarnings": 0,
+  "numObjects": 2,
+  "items": [
+    {
+      "type": "BreadcrumbList",
+      "numErrors": 0,
+      "numWarnings": 0
+    },
+    {
+      "type": "BlogPosting",
+      "numErrors": 0,
+      "numWarnings": 0
+    }
+  ]
+}
