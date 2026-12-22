@@ -324,6 +324,27 @@ post-check:
 GitLab has no built-in comment for warnings either; they are in the job log and
 the `post-check.json` artifact.
 
+## IndexNow sitemap submissions
+
+Submit URLs present in the current local sitemap but absent from the previous one:
+
+```sh
+npx --no-install blog-seo-kit indexnow \
+  --host example.com --key "$INDEXNOW_KEY" \
+  --key-location https://example.com/indexnow-key.txt \
+  --current public/sitemap.xml --previous .cache/previous-sitemap.xml
+```
+
+All sitemap URLs and the key location must be absolute HTTP(S) URLs on `--host`.
+Omitting `--previous`, or naming a previous file that does not exist, submits all
+current URLs. Requests contain at most 10,000 URLs. Only HTTP 200 and 202 count as
+success; every request logs its status and URL count, and any failed request makes
+the exit status 1. Missing or malformed current XML and malformed previous XML also
+fail. The command never writes either sitemap. Archive or copy the current sitemap
+to the previous-state location only after a successful release run. Usage errors
+exit 2. `parseSitemapXml` and `changedSitemapUrls` expose the pure parsing and diff
+helpers for programmatic use.
+
 ## Pages CMS fields
 
 `pages-cms/post-fields.yml` is the shared Pages CMS field block for this schema:
