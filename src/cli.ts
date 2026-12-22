@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { IndexNowUsageError, runIndexNow, type IndexNowReport } from "./indexnow.js";
 import { checkPagesConfig, formatPagesIssue } from "./pages-cms.js";
 import { formatReport, postCheck, UsageError } from "./post-check.js";
 import { ToolError } from "./tools.js";
@@ -10,6 +11,16 @@ const usage = [
   "Usage: blog-seo-kit check <postsDir|postFile>",
   "       blog-seo-kit check-pages <path/to/.pages.yml> [--collection <name>]...",
   "       blog-seo-kit post-check --base <ref> --posts <path> [--posts <path>...] [options]",
+  "       blog-seo-kit indexnow --host <hostname> --key <key> --key-location <url> --current <sitemap.xml> [--previous <sitemap.xml>]",
+  "",
+  "indexnow options:",
+  "  --host <hostname>       Hostname submitted to IndexNow (required)",
+  "  --key <key>             IndexNow key (required)",
+  "  --key-location <url>    Public key URL on the same host (required)",
+  "  --current <path>        Current local sitemap XML file (required)",
+  "  --previous <path>       Previous local sitemap XML file; a missing file submits all current URLs",
+  "",
+  "indexnow exit codes: 0 success, 1 input or submission failure, 2 usage.",
   "",
   "post-check options:",
   "  --base <ref>            Base of the change (required), e.g. origin/main or \"$LCI_BASE\"",
@@ -51,6 +62,8 @@ if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   }
 } else if (args[0] === "post-check") {
   await runPostCheck(args.slice(1));
+} else if (args[0] === "indexnow") {
+  await runIndexNowCommand(args.slice(1));
 } else if (args[0] === "check-pages") {
   const rest = args.slice(1);
   const files: string[] = [];
@@ -78,6 +91,43 @@ if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   }
 } else {
   usageError();
+}
+function logIndexNow(report: IndexNowReport): void {
+  report.requests.forEach((request, index) => {
+    const status = request.status === undefined ? `request failed: ${request.error}` : `HTTP ${request.status}`;
+    const line = `IndexNow request ${index + 1}/${report.requests.length}: ${status}; ${request.count} URL(s) ${request.accepted ? "accepted" : "failed"}.`;
+    if (request.accepted) console.log(line);
+    else console.error(line);
+  });
+  console.log(`IndexNow: ${report.currentCount} current URL(s), ${report.previousCount} previous URL(s), ${report.changedCount} changed URL(s), ${report.acceptedCount} accepted URL(s), ${report.failedCount} failed URL(s).`);
+}
+async function runIndexNowCommand(argv: string[]): Promise<void> {
+  try {
+    const { values } = parseArgs({
+      args: argv, allowPositionals: false, strict: true,
+      options: {
+        host: { type: "string" }, key: { type: "string" }, "key-location": { type: "string" },
+        current: { type: "string" }, previous: { type: "string" },
+      },
+    });
+    for (const name of ["host", "key", "key-location", "current"] as const) {
+      if (!values[name]) throw new IndexNowUsageError(`--${name} is required`);
+    }
+    const report = await runIndexNow({
+      host: values.host!, key: values.key!, keyLocation: values["key-location"]!,
+      current: values.current!, previous: values.previous,
+    });
+    logIndexNow(report);
+    process.exitCode = report.ok ? 0 : 1;
+  } catch (cause) {
+    if (cause instanceof IndexNowUsageError || (cause instanceof TypeError && "code" in cause && String(cause.code).startsWith("ERR_PARSE_ARGS"))) {
+      console.error(`blog-seo-kit indexnow: ${cause.message}\n\n${usage}`);
+      process.exitCode = 2;
+    } else {
+      console.error(`blog-seo-kit indexnow: ${(cause as Error).message}`);
+      process.exitCode = 1;
+    }
+  }
 }
 async function runPostCheck(argv: string[]): Promise<void> {
   try {

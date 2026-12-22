@@ -51,10 +51,40 @@ describe("packaged CLI", () => {
     expect(run("check-pages", join(dir, "missing.yml")).status).toBe(1);
   });
 
+  it("runs IndexNow without a request when the sitemaps match", async () => {
+    const current = join(dir, "current.xml");
+    const previous = join(dir, "previous.xml");
+    const xml = "<urlset><url><loc>https://example.com/a</loc></url></urlset>";
+    await writeFile(current, xml);
+    await writeFile(previous, xml);
+    const result = run("indexnow", "--host", "example.com", "--key", "test-key",
+      "--key-location", "https://example.com/test-key.txt", "--current", current, "--previous", previous);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("1 current URL(s), 1 previous URL(s), 0 changed URL(s), 0 accepted URL(s), 0 failed URL(s)");
+  });
+
+  it("reports IndexNow input failures and usage errors", async () => {
+    const base = ["indexnow", "--host", "example.com", "--key", "test-key", "--key-location", "https://example.com/test-key.txt"];
+    let result = run(...base, "--current", join(dir, "missing.xml"));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Cannot read current sitemap");
+    const malformed = join(dir, "malformed.xml");
+    await writeFile(malformed, "<urlset><loc>https://example.com/a</urlset>");
+    result = run(...base, "--current", malformed);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Malformed XML");
+    for (const args of [["indexnow"], [...base], [...base, "--current", "a.xml", "--bogus"]]) {
+      result = run(...args);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("Usage:");
+    }
+  });
+
   it("has help and rejects missing, unknown or surplus arguments", () => {
     const help = run("--help");
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("check-pages");
+    expect(help.stdout).toContain("indexnow --host");
     for (const args of [[], ["check"], ["oops", dir], ["check", dir, "extra"], ["check-pages"],
       ["check-pages", "a.yml", "b.yml"], ["check-pages", "a.yml", "--collection"], ["check-pages", "a.yml", "--bogus"]]) {
       const result = run(...args);
